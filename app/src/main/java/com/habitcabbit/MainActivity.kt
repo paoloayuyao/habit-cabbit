@@ -42,6 +42,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
@@ -63,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -353,7 +355,7 @@ fun HabitGridScreen(
                                 Modifier.width(NAME_W).padding(end = 6.dp)
                             ) {
                                 Text(h.name, fontSize = 15.sp, maxLines = 1)
-                                if (streak > 0) Text("🌱 $streak", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = accent)
+                                if (streak > 0) StreakBadge(streak)
                             }
                             DayCells(Modifier.weight(1f)) { date ->
                                 val iso = date.toString()
@@ -407,11 +409,22 @@ fun HabitGridScreen(
                             }
                         }
                         val streak = HabitStore.streak(selected.done, today)
-                        Text(
-                            if (streak > 0) "🌱 $streak day streak" else "No active streak",
-                            fontSize = 13.sp, color = accent,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
-                        )
+                        ) {
+                            if (streak > 0) {
+                                Icon(
+                                    painterResource(R.drawable.ic_sprout), null,
+                                    Modifier.size(13.dp), tint = MaterialTheme.colorScheme.secondary
+                                )
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Text(
+                                if (streak > 0) "$streak day streak" else "No active streak",
+                                fontSize = 13.sp, color = accent
+                            )
+                        }
 
                         // Weekday header; order follows the start-of-week setting.
                         val weekdays = if (mondayStart)
@@ -692,12 +705,17 @@ private fun ManageScreen(
                             Text(h.name, fontSize = 16.sp, color = if (h.archived) faint else Color.Unspecified)
                             if (h.archived) Text("Archived", fontSize = 11.sp, color = faint)
                         }
-                        Text(
-                            reminderSummary(h.reminders),
-                            fontSize = 13.sp,
-                            color = if (h.reminders.isNotEmpty()) accent else faint,
-                            modifier = Modifier.clickable { onOpenReminders(h) }.padding(horizontal = 8.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable { onOpenReminders(h) }.padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            val tint = if (h.reminders.isNotEmpty()) accent else faint
+                            Icon(painterResource(R.drawable.ic_clock), null, Modifier.size(14.dp), tint = tint)
+                            if (h.reminders.isNotEmpty()) {
+                                Spacer(Modifier.width(4.dp))
+                                Text(reminderSummary(h.reminders), fontSize = 13.sp, color = tint)
+                            }
+                        }
                         Box {
                             var open by remember { mutableStateOf(false) }
                             TextButton(onClick = { open = true }) { Text("⋯", fontSize = 20.sp) }
@@ -724,9 +742,22 @@ private fun prettyTime(hhmm: String): String =
     runCatching { LocalTime.parse(hhmm).format(TIME_FMT) }.getOrDefault(hhmm)
 
 private fun reminderSummary(times: List<String>): String = when (times.size) {
-    0 -> "⏰"
-    1 -> "⏰ ${prettyTime(times[0])}"
-    else -> "⏰ ${prettyTime(times.min())} +${times.size - 1}"
+    0 -> ""
+    1 -> prettyTime(times[0])
+    else -> "${prettyTime(times.min())} +${times.size - 1}"
+}
+
+// Sprout + count, tinted to the theme (green sprout, accent number).
+@Composable
+private fun StreakBadge(streak: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painterResource(R.drawable.ic_sprout), null,
+            Modifier.size(14.dp), tint = MaterialTheme.colorScheme.secondary
+        )
+        Spacer(Modifier.width(3.dp))
+        Text("$streak", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+    }
 }
 
 // Settings: start-of-week choice + backup (export/import folded in from the menu).
