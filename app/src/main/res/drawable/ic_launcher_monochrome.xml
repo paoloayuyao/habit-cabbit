@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed-icon (A13+) silhouette of the cabbit — single tintable color. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M49.5,47 C43,41 40.5,28 45.5,20.5 C51,25 52.5,39 52.5,47 Z
+            M58.5,47 C65,41 67.5,28 62.5,20.5 C57,25 55.5,39 55.5,47 Z
+            M45,48 C45,44 63,44 63,48 L58.5,80 C57.8,84.5 50.2,84.5 49.5,80 Z"/>
+</vector>
