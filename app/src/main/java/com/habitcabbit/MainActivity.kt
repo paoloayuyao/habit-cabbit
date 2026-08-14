@@ -276,6 +276,7 @@ fun HabitGridScreen(
                         // the glyph's right edge optically aligns with the title's left edge.
                         Text(
                             "☰", fontSize = 22.sp,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .offset(x = 10.dp)
                                 .clickable { menuOpen = true }
