@@ -1,0 +1,16 @@
+# Android / Gradle
+*.iml
+.gradle/
+.kotlin/
+/build/
+/app/build/
+/captures/
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.hprof
+
+# OS
+.DS_Store
+Thumbs.db
