@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -271,7 +272,15 @@ fun HabitGridScreen(
                     }
                     Box {
                         var menuOpen by remember { mutableStateOf(false) }
-                        TextButton(onClick = { menuOpen = true }) { Text("☰", fontSize = 20.sp) }
+                        // Compact tap target, offset so its padding hangs into the margin and
+                        // the glyph's right edge optically aligns with the title's left edge.
+                        Text(
+                            "☰", fontSize = 22.sp,
+                            modifier = Modifier
+                                .offset(x = 10.dp)
+                                .clickable { menuOpen = true }
+                                .padding(10.dp)
+                        )
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             if (screen != "home") {
                                 DropdownMenuItem(text = { Text("Home") }, onClick = { menuOpen = false; screen = "home" })
