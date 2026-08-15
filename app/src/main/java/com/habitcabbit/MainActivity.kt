@@ -1,7 +1,6 @@
 package com.habitcabbit
 
 import android.Manifest
-import android.app.TimePickerDialog
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -13,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,9 +30,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,13 +42,17 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,12 +62,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.habitcabbit.ui.theme.Accent
+import com.habitcabbit.ui.theme.HabitCabbitTheme
+import com.habitcabbit.ui.theme.ThemeMode
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
@@ -73,9 +90,29 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val file = File(filesDir, "habits.json")
-        setContent { MaterialTheme { HabitGridScreen(file) } }
+        setContent {
+            val prefs = remember { getSharedPreferences("settings", MODE_PRIVATE) }
+            var themeMode by remember {
+                mutableStateOf(runCatching { ThemeMode.valueOf(prefs.getString("themeMode", "System")!!) }.getOrDefault(ThemeMode.System))
+            }
+            var accent by remember {
+                mutableStateOf(runCatching { Accent.valueOf(prefs.getString("accent", "Carrot")!!) }.getOrDefault(Accent.Carrot))
+            }
+            HabitCabbitTheme(themeMode, accent) {
+                HabitGridScreen(
+                    file,
+                    themeMode = themeMode,
+                    accentChoice = accent,
+                    onSetThemeMode = { themeMode = it; prefs.edit().putString("themeMode", it.name).apply() },
+                    onSetAccent = { accent = it; prefs.edit().putString("accent", it.name).apply() },
+                )
+            }
+        }
     }
 }
+
+// Muted text color that tracks the theme (Color.Gray goes muddy on the dark soil palette).
+private val faint: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 
 private val NAME_W = 132.dp
 private val CELL = 34.dp
@@ -83,7 +120,13 @@ private val ROW_H = 56.dp   // taller than CELL so name + streak badge fit witho
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HabitGridScreen(file: File) {
+fun HabitGridScreen(
+    file: File,
+    themeMode: ThemeMode,
+    accentChoice: Accent,
+    onSetThemeMode: (ThemeMode) -> Unit,
+    onSetAccent: (Accent) -> Unit,
+) {
     // today is stable for the session; recomputing on each recompose is fine and avoids a clock dep.
     val today = remember { LocalDate.now() }
     var weekView by remember { mutableStateOf(true) }
@@ -220,15 +263,17 @@ fun HabitGridScreen(file: File) {
     }
 
     Scaffold { pad ->
+        val scheme = MaterialTheme.colorScheme
         Column(
             Modifier.fillMaxSize().padding(pad).padding(12.dp)
+                .drawBehind { gardenBed(scheme.secondary, scheme.primary, scheme.onSurfaceVariant) }
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(headerTitle, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(headerTitle, style = MaterialTheme.typography.headlineSmall)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (screen == "home") {
                         TextButton(onClick = { weekView = !weekView }) {
@@ -237,7 +282,16 @@ fun HabitGridScreen(file: File) {
                     }
                     Box {
                         var menuOpen by remember { mutableStateOf(false) }
-                        TextButton(onClick = { menuOpen = true }) { Text("☰", fontSize = 20.sp) }
+                        // Compact tap target, offset so its padding hangs into the margin and
+                        // the glyph's right edge optically aligns with the title's left edge.
+                        Text(
+                            "☰", fontSize = 22.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .offset(x = 10.dp)
+                                .clickable { menuOpen = true }
+                                .padding(10.dp)
+                        )
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             if (screen != "home") {
                                 DropdownMenuItem(text = { Text("Home") }, onClick = { menuOpen = false; screen = "home" })
@@ -278,9 +332,7 @@ fun HabitGridScreen(file: File) {
                   onExport = { exportBackup.launch("habit-cabbit-backup.json") },
                   onImport = { importBackup.launch(arrayOf("application/json")) },
               )
-              "themes" -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                  Text("Themes — coming soon", color = Color.Gray)
-              }
+              "themes" -> ThemesScreen(Modifier.weight(1f), themeMode, accentChoice, onSetThemeMode, onSetAccent)
               "about" -> AboutScreen(Modifier.weight(1f))
               else -> {
                 if (weekView) {
@@ -291,7 +343,7 @@ fun HabitGridScreen(file: File) {
                         val isToday = date == today
                         Box(
                             Modifier.size(CELL)
-                                .then(if (isToday) Modifier.background(todayBg, RoundedCornerShape(6.dp)) else Modifier),
+                                .then(if (isToday) Modifier.background(todayBg, RoundedCornerShape(9.dp)) else Modifier),
                             Alignment.Center
                         ) {
                             Text(
@@ -311,26 +363,27 @@ fun HabitGridScreen(file: File) {
                                 Modifier.width(NAME_W).padding(end = 6.dp)
                             ) {
                                 Text(h.name, fontSize = 15.sp, maxLines = 1)
-                                if (streak > 0) Text("🔥 $streak", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = accent)
+                                if (streak > 0) StreakBadge(streak)
                             }
                             DayCells(Modifier.weight(1f)) { date ->
                                 val iso = date.toString()
                                 val done = iso in h.done
                                 val isToday = date == today
+                                val shape = RoundedCornerShape(9.dp)
                                 Box(
                                     Modifier.size(CELL).padding(2.dp)
-                                        .border(1.dp, if (isToday) accent else accent.copy(alpha = 0.3f))
-                                        .background(if (done) accent else if (isToday) todayBg else Color.Transparent)
+                                        .border(1.dp, if (isToday) accent else accent.copy(alpha = 0.3f), shape)
+                                        .background(if (done) accent else if (isToday) todayBg else Color.Transparent, shape)
                                         .clickable { toggle(h, iso) },
                                     Alignment.Center
-                                ) { if (done) Text("✓", color = Color.White, fontSize = 14.sp) }
+                                ) { if (done) Text("✓", color = MaterialTheme.colorScheme.onPrimary, fontSize = 14.sp) }
                             }
                         }
                     }
                     if (active.isEmpty()) {
                         Text(
-                            "Add a habit below to start tracking.",
-                            Modifier.padding(16.dp), color = Color.Gray
+                            "Nothing growing yet — plant your first habit below. 🌱",
+                            Modifier.padding(16.dp), color = faint
                         )
                     }
                 }
@@ -339,7 +392,7 @@ fun HabitGridScreen(file: File) {
                 val selected = active.find { it.name == selectedName } ?: active.firstOrNull()
                 Column(Modifier.weight(1f)) {
                     if (selected == null) {
-                        Text("Add a habit below to start tracking.", Modifier.padding(16.dp), color = Color.Gray)
+                        Text("Nothing growing yet — plant your first habit below. 🌱", Modifier.padding(16.dp), color = faint)
                     } else {
                         // One-line dropdown selector; opens a scrollable list of all habits.
                         var expanded by remember { mutableStateOf(false) }
@@ -364,11 +417,22 @@ fun HabitGridScreen(file: File) {
                             }
                         }
                         val streak = HabitStore.streak(selected.done, today)
-                        Text(
-                            if (streak > 0) "🔥 $streak day streak" else "No active streak",
-                            fontSize = 13.sp, color = accent,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
-                        )
+                        ) {
+                            if (streak > 0) {
+                                Icon(
+                                    painterResource(R.drawable.ic_sprout), null,
+                                    Modifier.size(19.dp), tint = MaterialTheme.colorScheme.secondary
+                                )
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Text(
+                                if (streak > 0) "$streak day streak" else "No active streak",
+                                fontSize = 15.sp, color = accent
+                            )
+                        }
 
                         // Weekday header; order follows the start-of-week setting.
                         val weekdays = if (mondayStart)
@@ -377,7 +441,7 @@ fun HabitGridScreen(file: File) {
                         Row(Modifier.fillMaxWidth()) {
                             weekdays.forEach {
                                 Box(Modifier.weight(1f), Alignment.Center) {
-                                    Text(it, fontSize = 11.sp, color = Color.Gray)
+                                    Text(it, fontSize = 11.sp, color = faint)
                                 }
                             }
                         }
@@ -398,17 +462,18 @@ fun HabitGridScreen(file: File) {
                                         val iso = date.toString()
                                         val done = iso in selected.done
                                         val isToday = date == today
+                                        val shape = RoundedCornerShape(10.dp)
                                         Box(
                                             Modifier.weight(1f).fillMaxHeight().padding(2.dp)
-                                                .border(1.dp, if (isToday) accent else accent.copy(alpha = 0.3f))
-                                                .background(if (done) accent else if (isToday) todayBg else Color.Transparent)
+                                                .border(1.dp, if (isToday) accent else accent.copy(alpha = 0.3f), shape)
+                                                .background(if (done) accent else if (isToday) todayBg else Color.Transparent, shape)
                                                 .clickable { toggle(selected, iso) },
                                             Alignment.Center
                                         ) {
                                             Text(
                                                 day.toString(), fontSize = 13.sp,
                                                 fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (done) Color.White else Color.Unspecified
+                                                color = if (done) MaterialTheme.colorScheme.onPrimary else Color.Unspecified
                                             )
                                         }
                                     }
@@ -423,10 +488,13 @@ fun HabitGridScreen(file: File) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = newName, onValueChange = { newName = it },
-                        placeholder = { Text("New habit") },
+                        placeholder = { Text("Plant a new habit…") },
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        shape = RoundedCornerShape(14.dp),
                         onClick = {
                             val n = newName.trim()
                             if (n.isNotEmpty()) { habits = habits + Habit(n); HabitStore.save(file, habits); newName = "" }
@@ -458,12 +526,13 @@ fun HabitGridScreen(file: File) {
 
     remindersFor?.let { h ->
         var times by remember(h) { mutableStateOf(h.reminders.toList()) }
+        var picking by remember(h) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { remindersFor = null },
             title = { Text("Reminders — ${h.name}") },
             text = {
                 Column {
-                    if (times.isEmpty()) Text("No reminders yet.", color = Color.Gray)
+                    if (times.isEmpty()) Text("No reminders yet.", color = faint)
                     times.sorted().forEach { t ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(prettyTime(t), Modifier.weight(1f), fontSize = 16.sp)
@@ -471,32 +540,36 @@ fun HabitGridScreen(file: File) {
                         }
                     }
                     if (times.size < 3) {
-                        TextButton(onClick = {
-                            TimePickerDialog(
-                                context,
-                                { _, hh, mm ->
-                                    val v = "%02d:%02d".format(hh, mm)
-                                    if (v !in times) times = times + v
-                                },
-                                9, 0, false
-                            ).show()
-                        }) { Text("+ Add reminder") }
+                        TextButton(onClick = { picking = true }) { Text("+ Add reminder") }
                     } else {
-                        Text("Maximum 3 reminders.", fontSize = 12.sp, color = Color.Gray)
+                        Text("Maximum 3 reminders.", fontSize = 12.sp, color = faint)
                     }
                 }
             },
             confirmButton = { TextButton(onClick = { setReminders(h, times); remindersFor = null }) { Text("Done") } },
             dismissButton = { TextButton(onClick = { remindersFor = null }) { Text("Cancel") } }
         )
+        if (picking) ComfyTimeDialog(
+            initial = LocalTime.of(9, 0),
+            onDismiss = { picking = false },
+            onConfirm = { hh, mm ->
+                val v = "%02d:%02d".format(hh, mm)
+                if (v !in times) times = times + v
+            }
+        )
     }
 
     if (showTipJar) {
         AlertDialog(
             onDismissRequest = { showTipJar = false },
-            title = { Text("Tip jar") },
-            text = { Text("Coming soon.") },
-            confirmButton = { TextButton(onClick = { showTipJar = false }) { Text("OK") } }
+            title = { Text("Tip jar 🫙") },
+            text = {
+                Text(
+                    "Habit Cabbit is free, and your data never leaves your pocket.\n\n" +
+                    "A proper tip jar is still sprouting — for now, the kindest tip is a kept streak. 🌱"
+                )
+            },
+            confirmButton = { TextButton(onClick = { showTipJar = false }) { Text("Deal") } }
         )
     }
 
@@ -541,7 +614,7 @@ private fun HistoryScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("$yr", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("$count check-ins", fontSize = 13.sp, color = Color.Gray)
+                    Text("$count check-ins", fontSize = 13.sp, color = faint)
                 }
                 HorizontalDivider()
             }
@@ -567,7 +640,7 @@ private fun HistoryScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(name, fontSize = 16.sp)
-                    Text(if (count > 0) "$count check-ins" else "—", fontSize = 13.sp, color = Color.Gray)
+                    Text(if (count > 0) "$count check-ins" else "—", fontSize = 13.sp, color = faint)
                 }
                 HorizontalDivider()
             }
@@ -579,7 +652,7 @@ private fun HistoryScreen(
 @Composable
 private fun StatsScreen(modifier: Modifier, habits: List<Habit>, today: LocalDate) {
     if (habits.isEmpty()) {
-        Box(modifier.fillMaxWidth(), Alignment.Center) { Text("No habits yet.", color = Color.Gray) }
+        Box(modifier.fillMaxWidth(), Alignment.Center) { Text("Nothing growing yet — plant a habit on Home. 🌱", color = faint) }
         return
     }
     val longestHabit = habits.maxByOrNull { HabitStore.longestStreak(it.done) }!!
@@ -591,7 +664,7 @@ private fun StatsScreen(modifier: Modifier, habits: List<Habit>, today: LocalDat
     val currentHabit = habits.maxByOrNull { HabitStore.streak(it.done, today) }!!
     val current = HabitStore.streak(currentHabit.done, today)
 
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         StatCard("Longest streak", "$longest days", longestHabit.name)
         StatCard("Longest perfect streak", "$perfect days", "every habit on the same day")
         StatCard("Favorite habit", favorite.name, "${favorite.done.size} check-ins")
@@ -617,7 +690,7 @@ private fun ManageScreen(
     onDelete: (Habit) -> Unit,
 ) {
     if (habits.isEmpty()) {
-        Box(modifier.fillMaxWidth(), Alignment.Center) { Text("No habits yet.", color = Color.Gray) }
+        Box(modifier.fillMaxWidth(), Alignment.Center) { Text("Nothing growing yet — plant a habit on Home. 🌱", color = faint) }
         return
     }
     val accent = MaterialTheme.colorScheme.primary
@@ -633,19 +706,24 @@ private fun ManageScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "≡", fontSize = 22.sp, color = Color.Gray,
+                            "≡", fontSize = 22.sp, color = faint,
                             modifier = Modifier.draggableHandle().padding(horizontal = 8.dp)
                         )
                         Column(Modifier.weight(1f)) {
-                            Text(h.name, fontSize = 16.sp, color = if (h.archived) Color.Gray else Color.Unspecified)
-                            if (h.archived) Text("Archived", fontSize = 11.sp, color = Color.Gray)
+                            Text(h.name, fontSize = 16.sp, color = if (h.archived) faint else Color.Unspecified)
+                            if (h.archived) Text("Archived", fontSize = 11.sp, color = faint)
                         }
-                        Text(
-                            reminderSummary(h.reminders),
-                            fontSize = 13.sp,
-                            color = if (h.reminders.isNotEmpty()) accent else Color.Gray,
-                            modifier = Modifier.clickable { onOpenReminders(h) }.padding(horizontal = 8.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable { onOpenReminders(h) }.padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            val tint = if (h.reminders.isNotEmpty()) accent else faint
+                            Icon(painterResource(R.drawable.ic_clock), null, Modifier.size(14.dp), tint = tint)
+                            if (h.reminders.isNotEmpty()) {
+                                Spacer(Modifier.width(4.dp))
+                                Text(reminderSummary(h.reminders), fontSize = 13.sp, color = tint)
+                            }
+                        }
                         Box {
                             var open by remember { mutableStateOf(false) }
                             TextButton(onClick = { open = true }) { Text("⋯", fontSize = 20.sp) }
@@ -672,9 +750,71 @@ private fun prettyTime(hhmm: String): String =
     runCatching { LocalTime.parse(hhmm).format(TIME_FMT) }.getOrDefault(hhmm)
 
 private fun reminderSummary(times: List<String>): String = when (times.size) {
-    0 -> "⏰"
-    1 -> "⏰ ${prettyTime(times[0])}"
-    else -> "⏰ ${prettyTime(times.min())} +${times.size - 1}"
+    0 -> ""
+    1 -> prettyTime(times[0])
+    else -> "${prettyTime(times.min())} +${times.size - 1}"
+}
+
+// Sprout + count, tinted to the theme (green sprout, accent number).
+@Composable
+private fun StreakBadge(streak: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painterResource(R.drawable.ic_sprout), null,
+            Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary
+        )
+        Spacer(Modifier.width(3.dp))
+        Text("$streak", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+// Bottom-of-screen garden vignette: a soft soil line + sprouts, tinted from the theme
+// at low alpha so every accent / theme (current and future) restyles it for free.
+// `sprouts` caps how many grow — hook for wiring to active streaks later.
+private fun DrawScope.gardenBed(green: Color, bloom: Color, ink: Color, sprouts: Int = 7) {
+    val w = size.width
+    val bottom = size.height
+    // High enough that even the shortest sprout's leaves clear the compose bar on Home;
+    // the soil fill below always runs to the bottom edge, so nothing gets clipped.
+    val groundY = bottom - 56.dp.toPx()
+
+    // Soil: two gentle mounds filled to the bottom edge.
+    val ground = Path().apply {
+        moveTo(0f, groundY + 6.dp.toPx())
+        quadraticBezierTo(w * 0.28f, groundY - 8.dp.toPx(), w * 0.55f, groundY + 2.dp.toPx())
+        quadraticBezierTo(w * 0.80f, groundY + 9.dp.toPx(), w, groundY - 5.dp.toPx())
+        lineTo(w, bottom); lineTo(0f, bottom); close()
+    }
+    drawPath(ground, ink.copy(alpha = 0.06f))
+
+    // Sprouts: (relative x, stem height dp, lean dp). Tallest one gets an accent bloom.
+    val beds = listOf(
+        Triple(0.07f, 34f, -5f), Triple(0.18f, 48f, 4f), Triple(0.31f, 30f, -4f),
+        Triple(0.46f, 56f, 7f), Triple(0.62f, 40f, -6f), Triple(0.77f, 50f, 4f), Triple(0.91f, 32f, -4f),
+    )
+    beds.take(sprouts.coerceIn(0, beds.size)).forEach { (fx, hDp, leanDp) ->
+        val bx = w * fx
+        val by = groundY + 4.dp.toPx()
+        val lean = leanDp.dp.toPx()
+        val top = by - hDp.dp.toPx()
+        val tipX = bx + lean * 0.6f
+        val stem = Path().apply {
+            moveTo(bx, by)
+            quadraticBezierTo(bx + lean, (by + top) / 2f, tipX, top)
+        }
+        drawPath(stem, green.copy(alpha = 0.18f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        // Two leaves at the tip.
+        for (dir in listOf(-1f, 1f)) {
+            val leaf = Path().apply {
+                moveTo(tipX, top + 4.dp.toPx())
+                quadraticBezierTo(tipX + dir * 12.dp.toPx(), top + 6.dp.toPx(), tipX + dir * 15.dp.toPx(), top - 2.dp.toPx())
+                quadraticBezierTo(tipX + dir * 7.dp.toPx(), top - 8.dp.toPx(), tipX, top + 4.dp.toPx())
+                close()
+            }
+            drawPath(leaf, green.copy(alpha = 0.14f))
+        }
+        if (hDp > 54f) drawCircle(bloom.copy(alpha = 0.22f), 4.dp.toPx(), Offset(tipX, top - 7.dp.toPx()))
+    }
 }
 
 // Settings: start-of-week choice + backup (export/import folded in from the menu).
@@ -689,8 +829,8 @@ private fun SettingsScreen(
     onExport: () -> Unit,
     onImport: () -> Unit,
 ) {
-    val context = LocalContext.current
     val accent = MaterialTheme.colorScheme.primary
+    var pickingNudge by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         SectionLabel("Start of week")
         Row(Modifier.padding(vertical = 4.dp)) {
@@ -706,19 +846,17 @@ private fun SettingsScreen(
             Switch(checked = nudgeOn, onCheckedChange = { onNudgeChange(it, nudgeTime) })
         }
         if (nudgeOn) {
-            val t = LocalTime.parse(nudgeTime)
             Text(
                 "Time — ${prettyTime(nudgeTime)}",
                 fontSize = 14.sp, color = accent,
-                modifier = Modifier.padding(vertical = 4.dp).clickable {
-                    TimePickerDialog(
-                        context,
-                        { _, hh, mm -> onNudgeChange(true, "%02d:%02d".format(hh, mm)) },
-                        t.hour, t.minute, false
-                    ).show()
-                }
+                modifier = Modifier.padding(vertical = 4.dp).clickable { pickingNudge = true }
             )
         }
+        if (pickingNudge) ComfyTimeDialog(
+            initial = LocalTime.parse(nudgeTime),
+            onDismiss = { pickingNudge = false },
+            onConfirm = { hh, mm -> onNudgeChange(true, "%02d:%02d".format(hh, mm)) }
+        )
 
         Spacer(Modifier.height(16.dp))
         SectionLabel("Backup")
@@ -729,7 +867,7 @@ private fun SettingsScreen(
         }
         Text(
             "Import merges by habit name — it never deletes your current data.",
-            fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(top = 4.dp)
+            fontSize = 12.sp, color = faint, modifier = Modifier.padding(top = 4.dp)
         )
     }
 }
@@ -742,9 +880,9 @@ private fun AboutScreen(modifier: Modifier) {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
     }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-        Text("Habit Cabbit", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("Version $version", fontSize = 13.sp, color = Color.Gray, modifier = Modifier.padding(top = 2.dp))
-        Text("A tiny habit tracker.", fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+        Text("Habit Cabbit", style = MaterialTheme.typography.headlineSmall)
+        Text("Version $version", fontSize = 13.sp, color = faint, modifier = Modifier.padding(top = 2.dp))
+        Text("A tiny habit tracker. Habits are things you grow. 🥕", fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
 
         Spacer(Modifier.height(20.dp))
         SectionLabel("Open-source licenses")
@@ -757,7 +895,7 @@ private fun AboutScreen(modifier: Modifier) {
 private fun LicenseRow(name: String, detail: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text(name, fontSize = 15.sp)
-        Text(detail, fontSize = 12.sp, color = Color.Gray)
+        Text(detail, fontSize = 12.sp, color = faint)
     }
     HorizontalDivider()
 }
@@ -765,18 +903,93 @@ private fun LicenseRow(name: String, detail: String) {
 @Composable
 private fun SectionLabel(text: String) {
     Text(
-        text.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
+        text.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.secondary,
         modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
     )
 }
 
+// Stats render as soft raised cards on the paper background.
 @Composable
 private fun StatCard(label: String, value: String, sub: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-        Text(label.uppercase(), fontSize = 11.sp, color = Color.Gray)
-        Text(value, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text(sub, fontSize = 13.sp, color = Color.Gray)
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = faint)
+            Text(value, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text(sub, fontSize = 13.sp, color = faint)
+        }
     }
-    HorizontalDivider()
+}
+
+// Themes: appearance mode + accent, both persisted. The stub grows up.
+@Composable
+private fun ThemesScreen(
+    modifier: Modifier,
+    mode: ThemeMode,
+    accent: Accent,
+    onSetMode: (ThemeMode) -> Unit,
+    onSetAccent: (Accent) -> Unit,
+) {
+    val dark = when (mode) {
+        ThemeMode.System -> isSystemInDarkTheme()
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        SectionLabel("Appearance")
+        Row(Modifier.padding(vertical = 4.dp)) {
+            ThemeMode.entries.forEach { m ->
+                FilterChip(selected = mode == m, onClick = { onSetMode(m) }, label = { Text(m.name) })
+                Spacer(Modifier.width(10.dp))
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        SectionLabel("Accent")
+        Row(Modifier.padding(vertical = 4.dp)) {
+            Accent.entries.forEach { a ->
+                val c = if (dark) a.dark else a.light
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(end = 18.dp).clickable { onSetAccent(a) }
+                ) {
+                    Box(
+                        Modifier.size(44.dp)
+                            .background(c, CircleShape)
+                            .then(
+                                if (a == accent) Modifier.border(3.dp, MaterialTheme.colorScheme.onBackground, CircleShape)
+                                else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                            )
+                    )
+                    Text(a.label, fontSize = 12.sp, color = if (a == accent) MaterialTheme.colorScheme.onBackground else faint,
+                        modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "Warm paper, garden colors. Pick the accent that feels like yours — everything follows it.",
+            fontSize = 13.sp, color = faint
+        )
+    }
+}
+
+// Material 3 time picker in a dialog — replaces the platform TimePickerDialog,
+// which renders in the system theme instead of ours.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ComfyTimeDialog(initial: LocalTime, onDismiss: () -> Unit, onConfirm: (Int, Int) -> Unit) {
+    val state = rememberTimePickerState(initial.hour, initial.minute, is24Hour = false)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Pick a time") },
+        text = { TimePicker(state) },
+        confirmButton = { TextButton(onClick = { onConfirm(state.hour, state.minute); onDismiss() }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }

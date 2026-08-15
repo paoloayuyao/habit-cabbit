@@ -138,7 +138,7 @@ object Reminders {
         )
         val text = if (count == 1) "1 habit left today" else "$count habits left today"
         val n = Notification.Builder(ctx, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Habit Cabbit")
             .setContentText(text)
             .setAutoCancel(true)
@@ -163,7 +163,7 @@ object Reminders {
             ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
         val n = Notification.Builder(ctx, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(name)
             .setContentText("Not done yet today — keep the streak going")
             .setAutoCancel(true)

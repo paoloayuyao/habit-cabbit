@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pre-Compose window dressing only (avoids a white flash on launch);
+         real theming lives in ui/theme/Theme.kt. -->
+    <style name="Theme.HabitCabbit" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F7F2E7</item>
+        <item name="android:statusBarColor">#F7F2E7</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#F7F2E7</item>
+    </style>
+</resources>
