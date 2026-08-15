@@ -62,7 +62,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -257,8 +263,10 @@ fun HabitGridScreen(
     }
 
     Scaffold { pad ->
+        val scheme = MaterialTheme.colorScheme
         Column(
             Modifier.fillMaxSize().padding(pad).padding(12.dp)
+                .drawBehind { gardenBed(scheme.secondary, scheme.primary, scheme.onSurfaceVariant) }
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -416,13 +424,13 @@ fun HabitGridScreen(
                             if (streak > 0) {
                                 Icon(
                                     painterResource(R.drawable.ic_sprout), null,
-                                    Modifier.size(13.dp), tint = MaterialTheme.colorScheme.secondary
+                                    Modifier.size(19.dp), tint = MaterialTheme.colorScheme.secondary
                                 )
                                 Spacer(Modifier.width(4.dp))
                             }
                             Text(
                                 if (streak > 0) "$streak day streak" else "No active streak",
-                                fontSize = 13.sp, color = accent
+                                fontSize = 15.sp, color = accent
                             )
                         }
 
@@ -753,10 +761,59 @@ private fun StreakBadge(streak: Int) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             painterResource(R.drawable.ic_sprout), null,
-            Modifier.size(14.dp), tint = MaterialTheme.colorScheme.secondary
+            Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary
         )
         Spacer(Modifier.width(3.dp))
         Text("$streak", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+// Bottom-of-screen garden vignette: a soft soil line + sprouts, tinted from the theme
+// at low alpha so every accent / theme (current and future) restyles it for free.
+// `sprouts` caps how many grow — hook for wiring to active streaks later.
+private fun DrawScope.gardenBed(green: Color, bloom: Color, ink: Color, sprouts: Int = 7) {
+    val w = size.width
+    val bottom = size.height
+    // High enough that even the shortest sprout's leaves clear the compose bar on Home;
+    // the soil fill below always runs to the bottom edge, so nothing gets clipped.
+    val groundY = bottom - 56.dp.toPx()
+
+    // Soil: two gentle mounds filled to the bottom edge.
+    val ground = Path().apply {
+        moveTo(0f, groundY + 6.dp.toPx())
+        quadraticBezierTo(w * 0.28f, groundY - 8.dp.toPx(), w * 0.55f, groundY + 2.dp.toPx())
+        quadraticBezierTo(w * 0.80f, groundY + 9.dp.toPx(), w, groundY - 5.dp.toPx())
+        lineTo(w, bottom); lineTo(0f, bottom); close()
+    }
+    drawPath(ground, ink.copy(alpha = 0.06f))
+
+    // Sprouts: (relative x, stem height dp, lean dp). Tallest one gets an accent bloom.
+    val beds = listOf(
+        Triple(0.07f, 34f, -5f), Triple(0.18f, 48f, 4f), Triple(0.31f, 30f, -4f),
+        Triple(0.46f, 56f, 7f), Triple(0.62f, 40f, -6f), Triple(0.77f, 50f, 4f), Triple(0.91f, 32f, -4f),
+    )
+    beds.take(sprouts.coerceIn(0, beds.size)).forEach { (fx, hDp, leanDp) ->
+        val bx = w * fx
+        val by = groundY + 4.dp.toPx()
+        val lean = leanDp.dp.toPx()
+        val top = by - hDp.dp.toPx()
+        val tipX = bx + lean * 0.6f
+        val stem = Path().apply {
+            moveTo(bx, by)
+            quadraticBezierTo(bx + lean, (by + top) / 2f, tipX, top)
+        }
+        drawPath(stem, green.copy(alpha = 0.18f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        // Two leaves at the tip.
+        for (dir in listOf(-1f, 1f)) {
+            val leaf = Path().apply {
+                moveTo(tipX, top + 4.dp.toPx())
+                quadraticBezierTo(tipX + dir * 12.dp.toPx(), top + 6.dp.toPx(), tipX + dir * 15.dp.toPx(), top - 2.dp.toPx())
+                quadraticBezierTo(tipX + dir * 7.dp.toPx(), top - 8.dp.toPx(), tipX, top + 4.dp.toPx())
+                close()
+            }
+            drawPath(leaf, green.copy(alpha = 0.14f))
+        }
+        if (hDp > 54f) drawCircle(bloom.copy(alpha = 0.22f), 4.dp.toPx(), Offset(tipX, top - 7.dp.toPx()))
     }
 }
 
